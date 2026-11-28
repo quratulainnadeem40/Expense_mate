@@ -25,6 +25,32 @@ import 'package:expense_mate/Feature/transactions/controller/transcation_control
 import 'package:expense_mate/Feature/committee/controller/committe_controller.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
+bool _passwordRecoveryPending = false;
+bool _appFirstFrameReady = false;
+bool _recoveryNavigationScheduled = false;
+
+void _openPasswordRecoveryScreen() {
+  _passwordRecoveryPending = true;
+
+  if (!_appFirstFrameReady || _recoveryNavigationScheduled) {
+    return;
+  }
+
+  _recoveryNavigationScheduled = true;
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    _recoveryNavigationScheduled = false;
+
+    if (!_appFirstFrameReady || !_passwordRecoveryPending) {
+      return;
+    }
+
+    _passwordRecoveryPending = false;
+
+    Get.offAllNamed(AppRoutes.resetPassword);
+  });
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -38,6 +64,18 @@ void main() async {
   await Supabase.initialize(
     url: 'https://epjzyrjxrhbfdyrbdsli.supabase.co',
     publishableKey: 'sb_publishable_2VnrpBbdOhiJpqw74rhufg_rp8GgJ_p',
+  );
+  Supabase.instance.client.auth.onAuthStateChange.listen(
+    (authState) {
+      if (authState.event == AuthChangeEvent.passwordRecovery) {
+        debugPrint('PASSWORD RECOVERY EVENT RECEIVED');
+
+        _openPasswordRecoveryScreen();
+      }
+    },
+    onError: (error, stackTrace) {
+      debugPrint('AUTH STATE LISTENER ERROR: $error');
+    },
   );
   Get.put(SyncManager(), permanent: true);
 
@@ -95,7 +133,14 @@ class _ExpenseMateAppState extends State<ExpenseMateApp>
   @override
   void initState() {
     super.initState();
+
     WidgetsBinding.instance.addObserver(this);
+
+    _appFirstFrameReady = true;
+
+    if (_passwordRecoveryPending) {
+      _openPasswordRecoveryScreen();
+    }
   }
 
   @override
@@ -119,6 +164,12 @@ class _ExpenseMateAppState extends State<ExpenseMateApp>
     }
 
     if (state != AppLifecycleState.resumed) return;
+    // Do not interrupt an active password recovery session.
+    if (Get.currentRoute == AppRoutes.resetPassword ||
+        _passwordRecoveryPending) {
+      _backgroundedAt = null;
+      return;
+    }
 
     final backgroundedAt = _backgroundedAt;
     _backgroundedAt = null;
@@ -219,7 +270,8 @@ class _ExpenseMateAppState extends State<ExpenseMateApp>
               ),
               content: Text(
                 'For your security, you were signed out after 2 minutes of '
-                'inactivity. Log in again to continue.'.tr,
+                        'inactivity. Log in again to continue.'
+                    .tr,
                 textAlign: TextAlign.center,
                 style: Theme.of(
                   context,
@@ -285,7 +337,6 @@ class _ExpenseMateAppState extends State<ExpenseMateApp>
         darkTheme: AppTheme.darkTheme,
         themeMode: settingsController.isDarkMode.value
             ? ThemeMode.dark
-            
             : ThemeMode.light,
         initialRoute: AppRoutes.splash,
         getPages: AppPages.pages,

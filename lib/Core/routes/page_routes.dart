@@ -39,6 +39,7 @@ import 'package:expense_mate/Feature/auth/view/signup_view.dart';
 import 'package:expense_mate/Feature/auth/view/forgot_password_view.dart';
 import 'package:expense_mate/term_privacy/privacy.dart';
 import 'package:expense_mate/term_privacy/term.dart';
+import 'package:expense_mate/Feature/auth/view/new_password_view.dart';
 
 import 'package:get/get.dart';
 import 'app_routes.dart';
@@ -88,6 +89,11 @@ class AppPages {
     GetPage(
       name: AppRoutes.forgotPassword,
       page: () => const ForgotPasswordView(),
+      binding: AuthBinding(),
+    ),
+    GetPage(
+      name: AppRoutes.resetPassword,
+      page: () => const NewPasswordView(),
       binding: AuthBinding(),
     ),
 

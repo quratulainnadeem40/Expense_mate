@@ -5,7 +5,6 @@ import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:expense_mate/Core/routes/app_routes.dart';
 import 'package:expense_mate/Feature/pin/view/pin_lock_view.dart';
-import 'package:flutter/foundation.dart';
 
 class AuthController extends GetxController {
   final SupabaseClient _supabase = Supabase.instance.client;
@@ -13,6 +12,11 @@ class AuthController extends GetxController {
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
   final nameController = TextEditingController();
+  final newPasswordController = TextEditingController();
+  final confirmPasswordController = TextEditingController();
+
+  final obscureNewPassword = true.obs;
+  final obscureConfirmPassword = true.obs;
 
   final isLoading = false.obs;
   final obscurePassword = true.obs;
@@ -64,39 +68,37 @@ class AuthController extends GetxController {
         // offer to create one. Skipping is allowed, so signing in never
         // becomes a two-step affair for someone who does not want it.
         if (_supabase.auth.currentSession == null) {
-  // Email confirmation is required before PIN setup.
-  Get.offAllNamed(AppRoutes.login);
-  return;
-}
+          // Email confirmation is required before PIN setup.
+          Get.offAllNamed(AppRoutes.login);
+          return;
+        }
 
-try {
-  final hasPin = await PinService.instance.hasPinOnServer();
+        try {
+          final hasPin = await PinService.instance.hasPinOnServer();
 
-  if (hasPin) {
-    Get.offAllNamed(
-      AppRoutes.pinLock,
-      arguments: {
-        PinLockView.argNextRoute: AppRoutes.home,
-      },
-    );
-  } else {
-    Get.offAllNamed(
-      AppRoutes.pinSetup,
-      arguments: {
-        PinSetupView.argNextRoute: AppRoutes.home,
-        PinSetupView.argCanSkip: false,
-      },
-    );
-  }
-} catch (e) {
-  debugPrint('SIGNUP PIN STATUS ERROR: $e');
+          if (hasPin) {
+            Get.offAllNamed(
+              AppRoutes.pinLock,
+              arguments: {PinLockView.argNextRoute: AppRoutes.home},
+            );
+          } else {
+            Get.offAllNamed(
+              AppRoutes.pinSetup,
+              arguments: {
+                PinSetupView.argNextRoute: AppRoutes.home,
+                PinSetupView.argCanSkip: false,
+              },
+            );
+          }
+        } catch (e) {
+          debugPrint('SIGNUP PIN STATUS ERROR: $e');
 
-  Get.snackbar(
-    'Connection Error',
-    'Unable to check PIN status. Please try again.',
-    snackPosition: SnackPosition.BOTTOM,
-  );
-}
+          Get.snackbar(
+            'Connection Error',
+            'Unable to check PIN status. Please try again.',
+            snackPosition: SnackPosition.BOTTOM,
+          );
+        }
       }
     } on AuthException catch (e) {
       _showError(e.message);
@@ -129,42 +131,40 @@ try {
         password: password,
       );
 
-    if (response.user != null) {
-  Get.snackbar(
-    'Welcome',
-    'Login successful',
-    snackPosition: SnackPosition.BOTTOM,
-  );
+      if (response.user != null) {
+        Get.snackbar(
+          'Welcome',
+          'Login successful',
+          snackPosition: SnackPosition.BOTTOM,
+        );
 
-  try {
-    final hasPin = await PinService.instance.hasPinOnServer();
+        try {
+          final hasPin = await PinService.instance.hasPinOnServer();
 
-    if (hasPin) {
-      Get.offAllNamed(
-        AppRoutes.pinLock,
-        arguments: {
-          PinLockView.argNextRoute: AppRoutes.home,
-        },
-      );
-    } else {
-      Get.offAllNamed(
-        AppRoutes.pinSetup,
-        arguments: {
-          PinSetupView.argNextRoute: AppRoutes.home,
-          PinSetupView.argCanSkip: false,
-        },
-      );
-    }
-  } catch (e) {
-    debugPrint('LOGIN PIN STATUS ERROR: $e');
+          if (hasPin) {
+            Get.offAllNamed(
+              AppRoutes.pinLock,
+              arguments: {PinLockView.argNextRoute: AppRoutes.home},
+            );
+          } else {
+            Get.offAllNamed(
+              AppRoutes.pinSetup,
+              arguments: {
+                PinSetupView.argNextRoute: AppRoutes.home,
+                PinSetupView.argCanSkip: false,
+              },
+            );
+          }
+        } catch (e) {
+          debugPrint('LOGIN PIN STATUS ERROR: $e');
 
-    Get.snackbar(
-      'Connection Error',
-      'Unable to check your PIN. Please try again.',
-      snackPosition: SnackPosition.BOTTOM,
-    );
-  }
-}
+          Get.snackbar(
+            'Connection Error',
+            'Unable to check your PIN. Please try again.',
+            snackPosition: SnackPosition.BOTTOM,
+          );
+        }
+      }
     } on AuthException catch (e) {
       _showError(e.message);
     } catch (e) {
@@ -197,7 +197,10 @@ try {
     try {
       isLoading.value = true;
 
-      await _supabase.auth.resetPasswordForEmail(trimmedEmail);
+      await _supabase.auth.resetPasswordForEmail(
+        trimmedEmail,
+        redirectTo: 'com.innovexa.expensemate://reset-password',
+      );
 
       Get.snackbar(
         'Email Sent'.tr,
@@ -213,8 +216,63 @@ try {
     }
   }
 
+  Future<void> updatePassword() async {
+    final newPassword = newPasswordController.text.trim();
+    final confirmPassword = confirmPasswordController.text.trim();
+
+    if (newPassword.isEmpty) {
+      _showError('Please enter your new password');
+      return;
+    }
+
+    if (newPassword.length < 6) {
+      _showError('Password must be at least 6 characters');
+      return;
+    }
+
+    if (confirmPassword.isEmpty) {
+      _showError('Please confirm your password');
+      return;
+    }
+
+    if (newPassword != confirmPassword) {
+      _showError('Passwords do not match');
+      return;
+    }
+
+    try {
+      isLoading.value = true;
+
+      await _supabase.auth.updateUser(UserAttributes(password: newPassword));
+
+      await _supabase.auth.signOut();
+
+      Get.snackbar(
+        'Success',
+        'Your password has been updated successfully.',
+        snackPosition: SnackPosition.BOTTOM,
+      );
+
+      Get.offAllNamed(AppRoutes.login);
+    } on AuthException catch (e) {
+      _showError(e.message);
+    } catch (e) {
+      _showError('Something went wrong. Please try again.');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
   void togglePasswordVisibility() {
     obscurePassword.value = !obscurePassword.value;
+  }
+
+  void toggleNewPasswordVisibility() {
+    obscureNewPassword.value = !obscureNewPassword.value;
+  }
+
+  void toggleConfirmPasswordVisibility() {
+    obscureConfirmPassword.value = !obscureConfirmPassword.value;
   }
 
   void _showError(String message) {
@@ -232,6 +290,8 @@ try {
     emailController.dispose();
     passwordController.dispose();
     nameController.dispose();
+    newPasswordController.dispose();
+    confirmPasswordController.dispose();
 
     super.onClose();
   }

@@ -23,6 +23,7 @@ class AppRoutes {
   static const signup = '/signup';
 
   static const forgotPassword = '/forgot-password';
+  static const resetPassword = '/reset-password';
 
   static const String budget = '/budget';
 
